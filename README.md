@@ -304,18 +304,18 @@ docker compose stop redis     # detiene Redis (conserva los datos)
 
 ### Red de desarrollo (ZeroTier)
 
-El backend de desarrollo corre en el equipo de un integrante y el resto se conecta por ZeroTier. Su IP en la red es **`10.118.55.94`**:
+El backend de desarrollo corre en el equipo de un integrante y el resto se conecta por ZeroTier. Su IP en la red es **`10.207.144.94`**:
 
 | Servicio | URL |
 | :--- | :--- |
-| API (NestJS) | `http://10.118.55.94:3000` |
-| Swagger | `http://10.118.55.94:3000/docs` |
-| CRM (Vite) | `http://10.118.55.94:5173` |
+| API (NestJS) | `http://10.207.144.94:3000` |
+| Swagger | `http://10.207.144.94:3000/docs` |
+| CRM (Vite) | `http://10.207.144.94:5173` |
 
 * Únete a la red de ZeroTier del equipo y pide que te autoricen en *Members* (my.zerotier.com).
-* **Frontend:** pon `VITE_API_URL="http://10.118.55.94:3000"` en `frontend/.env`. Vite escucha en todas las interfaces (`server.host: true`), así que el CRM también se abre desde la IP de ZeroTier.
-* **App Android:** `android/gradle.properties` ya trae `gymhub.apiUrl=http://10.118.55.94:3000/` para la versión debug.
-* **Backend:** `CORS_ORIGIN` debe incluir los orígenes desde los que se abre el CRM, por ejemplo `"http://localhost:5173,http://10.118.55.94:5173"`.
+* **Frontend:** pon `VITE_API_URL="http://10.207.144.94:3000"` en `frontend/.env`. Vite escucha en todas las interfaces (`server.host: true`), así que el CRM también se abre desde la IP de ZeroTier.
+* **App Android:** `android/gradle.properties` ya trae `gymhub.apiUrl=http://10.207.144.94:3000/` para la versión debug.
+* **Backend:** `CORS_ORIGIN` debe incluir los orígenes desde los que se abre el CRM, por ejemplo `"http://localhost:5173,http://10.207.144.94:5173"`.
 * Si la IP cambia, fíjala en *Members* de la red de ZeroTier y actualiza estos tres lugares. Windows marca la red de ZeroTier como *Pública*, así que el firewall debe permitir `node.exe` en ese perfil.
 
 ### Variables de Entorno
@@ -331,7 +331,7 @@ El backend de desarrollo corre en el equipo de un integrante y el resto se conec
    BLIND_INDEX_PEPPER="<secreto de 16+ caracteres>"  # índices ciegos de correo/teléfono
    SQLSERVER_URL="sqlserver://localhost:1433;database=gimnasio_crm;user=sa;password=<contraseña>;encrypt=true;trustServerCertificate=true"
    MONGODB_URL="mongodb://<usuario>:<contraseña>@localhost:27017/gymhub_rutinas?authSource=admin"   # '#' se escribe %23
-   CORS_ORIGIN="http://localhost:5173,http://10.118.55.94:5173"
+   CORS_ORIGIN="http://localhost:5173,http://10.207.144.94:5173"
    REDIS_URL="redis://:<contraseña>@localhost:6379"                       # '#' se escribe %23
    GOOGLE_APPLICATION_CREDENTIALS="./firebase-service-account.json"      # cuenta de servicio de Firebase
    ```
@@ -344,7 +344,7 @@ El backend de desarrollo corre en el equipo de un integrante y el resto se conec
 
 2. **Frontend (`frontend/.env`):**
    ```env
-   VITE_API_URL="http://10.118.55.94:3000"   # backend por ZeroTier (o http://localhost:3000 si corre en tu equipo)
+   VITE_API_URL="http://10.207.144.94:3000"   # backend por ZeroTier (o http://localhost:3000 si corre en tu equipo)
    VITE_MINUTOS_INACTIVIDAD=30       # cierre de sesión por inactividad (CRM-RNF-03)
    VITE_CONGELAMIENTO_MAX_DIAS=90    # igual que CONGELAMIENTO_MAX_DIAS del backend
    ```
@@ -384,7 +384,7 @@ El backend de desarrollo corre en el equipo de un integrante y el resto se conec
    ```bash
    npm run start:dev
    ```
-   El backend estará disponible en `http://localhost:3000` y, para el resto del equipo, en `http://10.118.55.94:3000` (ZeroTier).
+   El backend estará disponible en `http://localhost:3000` y, para el resto del equipo, en `http://10.207.144.94:3000` (ZeroTier).
 
 7. **Pruebas y calidad de código:**
    ```bash
@@ -415,7 +415,7 @@ El backend de desarrollo corre en el equipo de un integrante y el resto se conec
    ```bash
    npm run dev
    ```
-   El frontend estará disponible en `http://localhost:5173` (y en `http://10.118.55.94:5173` por ZeroTier). Inicia sesión con un usuario del seed.
+   El frontend estará disponible en `http://localhost:5173` (y en `http://10.207.144.94:5173` por ZeroTier). Inicia sesión con un usuario del seed.
 
    **Pantallas disponibles:**
    * **Login** con bloqueo por intentos fallidos y cierre automático por inactividad o expiración del token.
@@ -448,7 +448,7 @@ Requisitos: Android Studio (JDK 21 incluido) y un emulador o teléfono con Andro
 
 1. Abre la carpeta `android` en **Android Studio** y sincroniza Gradle.
 2. URL del backend:
-   * **Debug:** `android/gradle.properties` trae `gymhub.apiUrl=http://10.118.55.94:3000/` (backend por ZeroTier). Funciona en el emulador y en un teléfono con ZeroTier. Si el backend corre en tu propio equipo y usas el emulador, cámbialo a `http://10.0.2.2:3000/` en `~/.gradle/gradle.properties` para no tocar el del repo.
+   * **Debug:** `android/gradle.properties` trae `gymhub.apiUrl=http://10.207.144.94:3000/` (backend por ZeroTier). Funciona en el emulador y en un teléfono con ZeroTier. Si el backend corre en tu propio equipo y usas el emulador, cámbialo a `http://10.0.2.2:3000/` en `~/.gradle/gradle.properties` para no tocar el del repo.
    * **Release:** usa `gymhub.apiUrlProd` (solo HTTPS; el tráfico sin cifrar está bloqueado fuera de debug).
 3. **Notificaciones push:** descarga `google-services.json` de la consola de Firebase (proyecto `gymhub-1e93b`, app Android `com.example.gymhub`) y colócalo en `android/app/`, al nivel de `build.gradle.kts`. Luego **Sync Project with Gradle Files**. Si no existe, la app compila igual y las push quedan desactivadas. No uses el asistente *Tools > Firebase* de Android Studio: modifica los archivos de Gradle.
 4. Compila, instala y prueba:
