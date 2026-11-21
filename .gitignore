@@ -98,3 +98,6 @@ pids
 firebase-service-account.json
 *firebase-adminsdk*.json
 google-services.json
+
+# --- Credenciales para compartir por fuera del repo ---
+credenciales-*.txt
