@@ -103,7 +103,7 @@ cp .env.example .env
 | `BLIND_INDEX_PEPPER` | ✅ | Pepper de los índices ciegos (mín. 16 caracteres). **No se puede cambiar** sin recalcular `correo_hash` y `telefono_hash`. |
 | `APP_TIMEZONE` | | Zona horaria del gimnasio para calcular vigencias (por defecto `America/Mexico_City`). |
 | `CONGELAMIENTO_MAX_DIAS` | | Máximo de días congelados por membresía (por defecto 90). |
-| `CORS_ORIGIN` | | Orígenes permitidos, separados por coma. En desarrollo: `"http://localhost:5173,http://10.118.55.94:5173"` (local y ZeroTier). |
+| `CORS_ORIGIN` | | Orígenes permitidos, separados por coma. En desarrollo: `"http://localhost:5173,http://10.207.144.94:5173"` (local y ZeroTier). |
 | `PORT` | | Puerto HTTP (por defecto 3000). El servidor escucha en todas las interfaces, así que también responde en la IP de ZeroTier. |
 | `REDIS_URL` | | `redis://:<contraseña>@localhost:6379`. Activa la cola BullMQ; sin ella se sondea la tabla `notificacion`. Los caracteres especiales van codificados (`#` → `%23`). |
 | `GOOGLE_APPLICATION_CREDENTIALS` | | Ruta al JSON de la cuenta de servicio de Firebase: `"./firebase-service-account.json"`. |

@@ -78,7 +78,7 @@ El frontend de **GymHub** provee la interfaz gráfica web responsiva (optimizada
 
 * **Node.js**: Versión LTS (`>= 20.x`, compatible con `22.x` y `24.x`).
 * **npm**: `v10.x` o superior.
-* Servidor Backend (NestJS) ejecutándose: en desarrollo se usa el del equipo por ZeroTier, en `http://10.118.55.94:3000` (ver [Red de desarrollo](../README.md#red-de-desarrollo-zerotier)), o `http://localhost:3000` si lo corres en tu equipo.
+* Servidor Backend (NestJS) ejecutándose: en desarrollo se usa el del equipo por ZeroTier, en `http://10.207.144.94:3000` (ver [Red de desarrollo](../README.md#red-de-desarrollo-zerotier)), o `http://localhost:3000` si lo corres en tu equipo.
 
 ---
 
@@ -94,7 +94,7 @@ Contenido de `.env`:
 
 ```env
 # URL base de la API Backend NestJS (ZeroTier; usa http://localhost:3000 si el backend corre en tu equipo)
-VITE_API_URL="http://10.118.55.94:3000"
+VITE_API_URL="http://10.207.144.94:3000"
 # Minutos sin actividad antes de cerrar la sesión (CRM-RNF-03)
 VITE_MINUTOS_INACTIVIDAD=30
 # Debe coincidir con CONGELAMIENTO_MAX_DIAS del backend
@@ -114,7 +114,7 @@ VITE_CONGELAMIENTO_MAX_DIAS=90
    ```bash
    npm run dev
    ```
-   La aplicación estará accesible en `http://localhost:5173`. Como `vite.config.ts` tiene `server.host: true`, también se abre desde la red de ZeroTier (`http://10.118.55.94:5173`). Ese origen debe estar en `CORS_ORIGIN` del backend.
+   La aplicación estará accesible en `http://localhost:5173`. Como `vite.config.ts` tiene `server.host: true`, también se abre desde la red de ZeroTier (`http://10.207.144.94:5173`). Ese origen debe estar en `CORS_ORIGIN` del backend.
 
 3. **Compilar para producción:**
    ```bash
