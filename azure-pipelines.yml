@@ -19,6 +19,11 @@ pr:
 variables:
 - name: nodeVersion
   value: '22.x'
+- group: gymhub-secretos   # storagePruebas y storagePreprod (cuentas de Azure Storage del CRM web)
+- name: urlApiPruebas
+  value: 'https://gymhub-api-pruebas-devbyte.azurewebsites.net'
+- name: urlApiPreprod
+  value: 'https://gymhub-api-preprod-devbyte.azurewebsites.net'
 
 stages:
 # ---------------------------------------------------------------------
@@ -87,3 +92,85 @@ stages:
     - publish: frontend/dist
       artifact: frontend-ci
       displayName: 'Publicar artefacto frontend'
+
+# ---------------------------------------------------------------------
+# CD · Ambiente de PRUEBAS (rama dev)
+# El CRM web se publica como sitio web estático de Azure Storage
+# (Static Web Apps no está disponible en las regiones permitidas).
+# ---------------------------------------------------------------------
+- stage: DeployPruebas
+  displayName: 'CD · Ambiente de pruebas'
+  dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - deployment: Frontend
+    displayName: 'Desplegar CRM web en Azure Storage'
+    environment: pruebas
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(nodeVersion)
+          - script: npm ci && npm run build
+            displayName: 'Compilar con la URL de la API de pruebas'
+            workingDirectory: frontend
+            env:
+              VITE_API_URL: $(urlApiPruebas)
+          - task: AzureCLI@2
+            displayName: 'Publicar en Azure Storage (pruebas)'
+            inputs:
+              azureSubscription: 'sc-azure-gymhub'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az storage blob upload-batch \
+                  --account-name "$(storagePruebas)" \
+                  --destination '$web' \
+                  --source frontend/dist \
+                  --overwrite \
+                  --auth-mode key
+
+# ---------------------------------------------------------------------
+# CD · Ambiente de PREPRODUCCIÓN (rama main)
+# ---------------------------------------------------------------------
+- stage: DeployPreprod
+  displayName: 'CD · Ambiente de preproducción'
+  dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - deployment: Frontend
+    displayName: 'Desplegar CRM web en Azure Storage'
+    environment: preproduccion
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(nodeVersion)
+          - script: npm ci && npm run build
+            displayName: 'Compilar con la URL de la API de preproducción'
+            workingDirectory: frontend
+            env:
+              VITE_API_URL: $(urlApiPreprod)
+          - task: AzureCLI@2
+            displayName: 'Publicar en Azure Storage (preproducción)'
+            inputs:
+              azureSubscription: 'sc-azure-gymhub'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az storage blob upload-batch \
+                  --account-name "$(storagePreprod)" \
+                  --destination '$web' \
+                  --source frontend/dist \
+                  --overwrite \
+                  --auth-mode key
