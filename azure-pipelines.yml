@@ -36,6 +36,8 @@ stages:
       displayName: 'Usar Node $(nodeVersion)'
       inputs:
         versionSpec: $(nodeVersion)
+    - script: npm install -g npm@11
+      displayName: 'Actualizar npm a v11 (el lockfile del backend requiere npm 11)'
     - script: cp .env.example .env
       displayName: 'Preparar .env de CI (valores de ejemplo)'
       workingDirectory: backend
