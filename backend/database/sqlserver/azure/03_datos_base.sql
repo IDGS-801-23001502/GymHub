@@ -1,7 +1,8 @@
-﻿-- Datos de prueba para DESARROLLO (no ejecutar en producción).
--- Requiere haber ejecutado gimnasio_crm.sql y 002_vista_membresia_actual.sql.
--- Contraseña de los tres usuarios: GymHub2026!  (hash bcrypt, costo 12)
--- Cámbiala con: npm run usuario:password -- <correo> <nueva_contraseña>
+﻿-- Datos base para Azure SQL Database (copia de ../seed_dev.sql sin USE).
+-- Requiere haber ejecutado 01_esquema.sql y 02_vista_membresia_actual.sql.
+-- Los tres usuarios se crean con la contraseña de desarrollo de seed_dev.sql.
+-- En pruebas y preproducción cámbiala justo después de cargar este script:
+--   npm run usuario:password -- <correo> <nueva_contraseña>
 GO
 
 INSERT INTO sede (nombre, direccion, telefono, horario_apertura, horario_cierre)

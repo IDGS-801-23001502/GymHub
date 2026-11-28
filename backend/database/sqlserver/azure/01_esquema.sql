@@ -1,4 +1,11 @@
-﻿
+﻿-- Esquema de GymHub para Azure SQL Database (adaptado de ../gimnasio_crm.sql).
+-- Azure SQL no permite CREATE DATABASE ni USE dentro del script, así que la
+-- base se crea antes desde el portal o la CLI con la intercalación
+-- Modern_Spanish_CI_AI (la misma de gimnasio_crm.sql). Con la intercalación por
+-- defecto (SQL_Latin1_General_CP1_CI_AS) las búsquedas por nombre distinguen
+-- acentos. Comprobar: SELECT DATABASEPROPERTYEX(DB_NAME(), 'Collation');
+-- Orden: 01_esquema.sql, 02_vista_membresia_actual.sql, 03_datos_base.sql.
+
 -- 1. SEDES, ROLES Y USUARIOS DEL PERSONAL (CRM-RF-18, CRM-RF-19)
 
 CREATE TABLE sede (
