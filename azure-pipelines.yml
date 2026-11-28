@@ -1,0 +1,89 @@
+# =====================================================================
+#  GymHub · Pipeline de CI/CD (Azure Pipelines, conectado a GitHub)
+#  CI: Build (compilación + análisis estático) → Test
+#  CD: dev → ambiente "pruebas" · main → ambiente "preproduccion"
+# =====================================================================
+
+name: $(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include: [dev, main]
+  paths:
+    exclude: ['**/*.md']
+
+pr:
+  branches:
+    include: [dev, main]
+
+variables:
+- name: nodeVersion
+  value: '22.x'
+
+stages:
+# ---------------------------------------------------------------------
+# CI · Build y análisis estático
+# ---------------------------------------------------------------------
+- stage: Build
+  displayName: 'CI · Build y análisis estático'
+  jobs:
+  - job: Backend
+    displayName: 'Backend (NestJS)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: NodeTool@0
+      displayName: 'Usar Node $(nodeVersion)'
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: cp .env.example .env
+      displayName: 'Preparar .env de CI (valores de ejemplo)'
+      workingDirectory: backend
+    - script: npm ci
+      displayName: 'Instalar dependencias (npm ci + prisma generate)'
+      workingDirectory: backend
+    - script: npm run lint
+      displayName: 'Análisis estático (oxlint)'
+      workingDirectory: backend
+    - script: npm run build
+      displayName: 'Compilar (nest build)'
+      workingDirectory: backend
+    - script: |
+        npm prune --omit=dev
+        rm -f .env
+        mkdir -p "$(Build.ArtifactStagingDirectory)/backend"
+        cp -r dist node_modules package.json package-lock.json "$(Build.ArtifactStagingDirectory)/backend/"
+      displayName: 'Preparar paquete de despliegue'
+      workingDirectory: backend
+    - task: ArchiveFiles@2
+      displayName: 'Comprimir backend.zip'
+      inputs:
+        rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/backend'
+        includeRootFolder: false
+        archiveType: zip
+        archiveFile: '$(Build.ArtifactStagingDirectory)/backend.zip'
+    - publish: '$(Build.ArtifactStagingDirectory)/backend.zip'
+      artifact: backend
+      displayName: 'Publicar artefacto backend'
+
+  - job: Frontend
+    displayName: 'Frontend (React + Vite)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: NodeTool@0
+      displayName: 'Usar Node $(nodeVersion)'
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm ci
+      displayName: 'Instalar dependencias'
+      workingDirectory: frontend
+    - script: npm run lint
+      displayName: 'Análisis estático (ESLint)'
+      workingDirectory: frontend
+    - script: npm run build
+      displayName: 'Compilar (tsc + vite build)'
+      workingDirectory: frontend
+    - publish: frontend/dist
+      artifact: frontend-ci
+      displayName: 'Publicar artefacto frontend'
