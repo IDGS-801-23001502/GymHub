@@ -79,3 +79,6 @@ backups/
 # --- Credenciales de Firebase (nunca subir) ---
 firebase-service-account.json
 *firebase-adminsdk*.json
+
+# --- Resultados de pruebas (JUnit) ---
+/test-results
