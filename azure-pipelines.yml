@@ -1,0 +1,387 @@
+# =====================================================================
+#  GymHub · Pipeline de CI/CD (Azure Pipelines, conectado a GitHub)
+#  CI: Build (compilación + análisis estático) → Test
+#  CD: dev → ambiente "pruebas" · main → ambiente "preproduccion"
+# =====================================================================
+
+name: $(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include: [dev, main]
+  paths:
+    exclude: ['**/*.md']
+
+pr:
+  branches:
+    include: [dev, main]
+
+variables:
+- name: nodeVersion
+  value: '22.x'
+- group: gymhub-secretos   # storagePruebas y storagePreprod (cuentas de Azure Storage del CRM web)
+- name: urlApiPruebas
+  value: 'https://gymhub-api-pruebas-devbyte.azurewebsites.net'
+- name: urlApiPreprod
+  value: 'https://gymhub-api-preprod-devbyte.azurewebsites.net'
+- name: azureServiceConnection
+  value: 'sc-azure-gymhub'
+- name: apiPruebas
+  value: 'gymhub-api-pruebas-devbyte'
+- name: apiPreprod
+  value: 'gymhub-api-preprod-devbyte'
+
+stages:
+# ---------------------------------------------------------------------
+# CI · Build y análisis estático
+# ---------------------------------------------------------------------
+- stage: Build
+  displayName: 'CI · Build y análisis estático'
+  jobs:
+  - job: Backend
+    displayName: 'Backend (NestJS)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: NodeTool@0
+      displayName: 'Usar Node $(nodeVersion)'
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm install -g npm@11
+      displayName: 'Actualizar npm a v11 (el lockfile del backend requiere npm 11)'
+    - script: cp .env.example .env
+      displayName: 'Preparar .env de CI (valores de ejemplo)'
+      workingDirectory: backend
+    - script: npm ci
+      displayName: 'Instalar dependencias (npm ci + prisma generate)'
+      workingDirectory: backend
+    - script: npm run lint
+      displayName: 'Análisis estático (oxlint)'
+      workingDirectory: backend
+    - script: npm run build
+      displayName: 'Compilar (nest build)'
+      workingDirectory: backend
+    - script: |
+        npm prune --omit=dev
+        rm -f .env
+        mkdir -p "$(Build.ArtifactStagingDirectory)/backend"
+        cp -r dist node_modules package.json package-lock.json "$(Build.ArtifactStagingDirectory)/backend/"
+      displayName: 'Preparar paquete de despliegue'
+      workingDirectory: backend
+    - task: ArchiveFiles@2
+      displayName: 'Comprimir backend.zip'
+      inputs:
+        rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/backend'
+        includeRootFolder: false
+        archiveType: zip
+        archiveFile: '$(Build.ArtifactStagingDirectory)/backend.zip'
+    - publish: '$(Build.ArtifactStagingDirectory)/backend.zip'
+      artifact: backend
+      displayName: 'Publicar artefacto backend'
+
+  - job: Frontend
+    displayName: 'Frontend (React + Vite)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: NodeTool@0
+      displayName: 'Usar Node $(nodeVersion)'
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm ci
+      displayName: 'Instalar dependencias'
+      workingDirectory: frontend
+    - script: npm run lint
+      displayName: 'Análisis estático (ESLint)'
+      workingDirectory: frontend
+    - script: npm run build
+      displayName: 'Compilar (tsc + vite build)'
+      workingDirectory: frontend
+    - publish: frontend/dist
+      artifact: frontend-ci
+      displayName: 'Publicar artefacto frontend'
+
+# ---------------------------------------------------------------------
+# CI · Pruebas automatizadas y publicación de resultados
+# ---------------------------------------------------------------------
+- stage: Test
+  displayName: 'CI · Pruebas automatizadas'
+  dependsOn: Build
+  jobs:
+  - job: UnitariasBackend
+    displayName: 'Backend · Unitarias + cobertura (Vitest)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm install -g npm@11
+      displayName: 'Actualizar npm a v11 (el lockfile del backend requiere npm 11)'
+    - script: cp .env.example .env && npm ci
+      displayName: 'Instalar dependencias'
+      workingDirectory: backend
+    - script: >-
+        npx vitest run --coverage
+        --coverage.reporter=cobertura --coverage.reporter=text-summary
+        --reporter=default --reporter=junit
+        --outputFile.junit=test-results/unitarias.xml
+      displayName: 'Ejecutar pruebas unitarias'
+      workingDirectory: backend
+    - task: PublishTestResults@2
+      displayName: 'Publicar resultados (pestaña Tests)'
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: JUnit
+        testResultsFiles: 'backend/test-results/unitarias.xml'
+        testRunTitle: 'Backend · Unitarias'
+        failTaskOnFailedTests: true
+    - task: PublishCodeCoverageResults@2
+      displayName: 'Publicar cobertura (pestaña Code Coverage)'
+      condition: succeededOrFailed()
+      inputs:
+        summaryFileLocation: 'backend/coverage/cobertura-coverage.xml'
+
+  - job: IntegracionE2E
+    displayName: 'Backend · Integración e2e (Supertest + SQL Server + MongoDB)'
+    pool:
+      vmImage: ubuntu-latest
+    continueOnError: true   # Quitar cuando corra en verde de forma estable
+    variables:
+      SA_PASSWORD: 'CiGymhub.2026'
+      URL_SQL_TEST: 'sqlserver://localhost:1433;database=gimnasio_crm_test;user=sa;password=CiGymhub.2026;encrypt=true;trustServerCertificate=true;connectTimeout=30000'
+      URL_MONGO_TEST: 'mongodb://localhost:27017/gymhub_rutinas_test'
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm install -g npm@11
+      displayName: 'Actualizar npm a v11 (el lockfile del backend requiere npm 11)'
+    - script: |
+        set -e
+        docker run -d --name sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$(SA_PASSWORD)" \
+          -e MSSQL_COLLATION=Modern_Spanish_CI_AI -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+        docker run -d --name mongo -p 27017:27017 mongo:7
+        for i in {1..30}; do
+          docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$(SA_PASSWORD)" -Q "SELECT 1" >/dev/null 2>&1 && break
+          echo "Esperando SQL Server ($i)..."; sleep 5
+        done
+      displayName: 'Levantar SQL Server y MongoDB (Docker)'
+    - script: |
+        set -e
+        for f in gimnasio_crm.sql 002_vista_membresia_actual.sql seed_dev.sql; do
+          sed 's/gimnasio_crm/gimnasio_crm_test/g' "database/sqlserver/$f" > "/tmp/$f"
+          docker cp "/tmp/$f" "sql:/tmp/$f"
+          docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "$(SA_PASSWORD)" -i "/tmp/$f"
+        done
+        sed 's/gymhub_rutinas/gymhub_rutinas_test/g' database/mongodb/gymhub_rutinas.js > /tmp/rutinas.js
+        docker cp /tmp/rutinas.js mongo:/tmp/rutinas.js
+        docker exec mongo mongosh --quiet /tmp/rutinas.js
+      displayName: 'Crear esquema de prueba (SQL + Mongo)'
+      workingDirectory: backend
+    - script: cp .env.example .env && npm ci && npm run build
+      displayName: 'Instalar y compilar'
+      workingDirectory: backend
+    - script: node dist/cli/semilla-masiva.js --socios=120
+      displayName: 'Cargar datos de prueba (semilla masiva)'
+      workingDirectory: backend
+      env:
+        SQLSERVER_URL: $(URL_SQL_TEST)
+        MONGODB_URL: $(URL_MONGO_TEST)
+        REDIS_URL: ''
+    - script: >-
+        npx vitest run --config ./vitest.config.e2e.ts
+        --reporter=default --reporter=junit
+        --outputFile.junit=test-results/e2e.xml
+      displayName: 'Ejecutar pruebas e2e'
+      workingDirectory: backend
+      env:
+        SQLSERVER_URL_TEST: $(URL_SQL_TEST)
+        MONGODB_URL_TEST: $(URL_MONGO_TEST)
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: JUnit
+        testResultsFiles: 'backend/test-results/e2e.xml'
+        testRunTitle: 'Backend · Integración e2e'
+
+  - job: UnitariasAndroid
+    displayName: 'Android · Unitarias (JUnit)'
+    pool:
+      vmImage: ubuntu-latest
+    continueOnError: true   # Quitar cuando corra en verde de forma estable
+    steps:
+    - task: JavaToolInstaller@0
+      inputs:
+        versionSpec: '17'
+        jdkArchitectureOption: x64
+        jdkSourceOption: PreInstalled
+    - script: chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon
+      displayName: 'Ejecutar pruebas unitarias de Android'
+      workingDirectory: android
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: JUnit
+        testResultsFiles: 'android/app/build/test-results/**/TEST-*.xml'
+        testRunTitle: 'Android · Unitarias'
+
+# ---------------------------------------------------------------------
+# CD · Ambiente de PRUEBAS (rama dev)
+# El CRM web se publica como sitio web estático de Azure Storage
+# (Static Web Apps no está disponible en las regiones permitidas).
+# ---------------------------------------------------------------------
+- stage: DeployPruebas
+  displayName: 'CD · Ambiente de pruebas'
+  dependsOn: Test
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - deployment: Backend
+    displayName: 'Desplegar API en App Service'
+    environment: pruebas
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: backend
+          - task: AzureWebApp@1
+            displayName: 'Desplegar backend.zip en $(apiPruebas)'
+            inputs:
+              azureSubscription: ${{ variables.azureServiceConnection }}
+              appType: webAppLinux
+              appName: $(apiPruebas)
+              package: '$(Pipeline.Workspace)/backend/backend.zip'
+              runtimeStack: 'NODE|22-lts'
+              startUpCommand: 'node dist/main'
+          - script: |
+              for i in {1..12}; do
+                codigo=$(curl -s -o /dev/null -w "%{http_code}" "$(urlApiPruebas)/")
+                echo "Intento $i: HTTP $codigo"
+                [ "$codigo" = "200" ] && exit 0
+                sleep 10
+              done
+              echo "##vso[task.logissue type=error]La API de pruebas no respondió 200"; exit 1
+            displayName: 'Prueba de humo (GET /)'
+
+  - deployment: Frontend
+    displayName: 'Desplegar CRM web en Azure Storage'
+    environment: pruebas
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(nodeVersion)
+          - script: npm ci && npm run build
+            displayName: 'Compilar con la URL de la API de pruebas'
+            workingDirectory: frontend
+            env:
+              VITE_API_URL: $(urlApiPruebas)
+          - task: AzureCLI@2
+            displayName: 'Publicar en Azure Storage (pruebas)'
+            inputs:
+              azureSubscription: 'sc-azure-gymhub'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az storage blob upload-batch \
+                  --account-name "$(storagePruebas)" \
+                  --destination '$web' \
+                  --source frontend/dist \
+                  --overwrite \
+                  --auth-mode key
+
+# ---------------------------------------------------------------------
+# CD · Ambiente de PREPRODUCCIÓN (rama main)
+# ---------------------------------------------------------------------
+- stage: DeployPreprod
+  displayName: 'CD · Ambiente de preproducción'
+  dependsOn: Test
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - deployment: Backend
+    displayName: 'Desplegar API en App Service'
+    environment: preproduccion
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: backend
+          - task: AzureWebApp@1
+            displayName: 'Desplegar backend.zip en $(apiPreprod)'
+            inputs:
+              azureSubscription: ${{ variables.azureServiceConnection }}
+              appType: webAppLinux
+              appName: $(apiPreprod)
+              package: '$(Pipeline.Workspace)/backend/backend.zip'
+              runtimeStack: 'NODE|22-lts'
+              startUpCommand: 'node dist/main'
+          - script: |
+              for i in {1..12}; do
+                codigo=$(curl -s -o /dev/null -w "%{http_code}" "$(urlApiPreprod)/")
+                echo "Intento $i: HTTP $codigo"
+                [ "$codigo" = "200" ] && exit 0
+                sleep 10
+              done
+              echo "##vso[task.logissue type=error]La API de preproducción no respondió 200"; exit 1
+            displayName: 'Prueba de humo (GET /)'
+
+  - deployment: Frontend
+    displayName: 'Desplegar CRM web en Azure Storage'
+    environment: preproduccion
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(nodeVersion)
+          - script: npm ci && npm run build
+            displayName: 'Compilar con la URL de la API de preproducción'
+            workingDirectory: frontend
+            env:
+              VITE_API_URL: $(urlApiPreprod)
+          - task: AzureCLI@2
+            displayName: 'Publicar en Azure Storage (preproducción)'
+            inputs:
+              azureSubscription: 'sc-azure-gymhub'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az storage blob upload-batch \
+                  --account-name "$(storagePreprod)" \
+                  --destination '$web' \
+                  --source frontend/dist \
+                  --overwrite \
+                  --auth-mode key
+
+# ---------------------------------------------------------------------
+# Prueba de rendimiento / carga sobre el ambiente de pruebas
+# ---------------------------------------------------------------------
+- stage: Rendimiento
+  displayName: 'Pruebas de rendimiento (k6)'
+  dependsOn: DeployPruebas
+  condition: succeeded()
+  jobs:
+  - job: K6
+    displayName: 'Carga ligera con k6'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - script: |
+        docker run --rm -v "$(Build.SourcesDirectory)/backend/test/rendimiento:/scripts" \
+          -e BASE_URL="$(urlApiPruebas)" grafana/k6:0.54.0 run /scripts/humo.js
+      displayName: 'Ejecutar k6 (umbral p95 y tasa de error)'
