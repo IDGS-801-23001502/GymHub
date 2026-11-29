@@ -24,6 +24,12 @@ variables:
   value: 'https://gymhub-api-pruebas-devbyte.azurewebsites.net'
 - name: urlApiPreprod
   value: 'https://gymhub-api-preprod-devbyte.azurewebsites.net'
+- name: azureServiceConnection
+  value: 'sc-azure-gymhub'
+- name: apiPruebas
+  value: 'gymhub-api-pruebas-devbyte'
+- name: apiPreprod
+  value: 'gymhub-api-preprod-devbyte'
 
 stages:
 # ---------------------------------------------------------------------
@@ -105,6 +111,36 @@ stages:
   dependsOn: Build
   condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
+  - deployment: Backend
+    displayName: 'Desplegar API en App Service'
+    environment: pruebas
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: backend
+          - task: AzureWebApp@1
+            displayName: 'Desplegar backend.zip en $(apiPruebas)'
+            inputs:
+              azureSubscription: ${{ variables.azureServiceConnection }}
+              appType: webAppLinux
+              appName: $(apiPruebas)
+              package: '$(Pipeline.Workspace)/backend/backend.zip'
+              runtimeStack: 'NODE|22-lts'
+              startUpCommand: 'node dist/main'
+          - script: |
+              for i in {1..12}; do
+                codigo=$(curl -s -o /dev/null -w "%{http_code}" "$(urlApiPruebas)/")
+                echo "Intento $i: HTTP $codigo"
+                [ "$codigo" = "200" ] && exit 0
+                sleep 10
+              done
+              echo "##vso[task.logissue type=error]La API de pruebas no respondió 200"; exit 1
+            displayName: 'Prueba de humo (GET /)'
+
   - deployment: Frontend
     displayName: 'Desplegar CRM web en Azure Storage'
     environment: pruebas
@@ -145,6 +181,36 @@ stages:
   dependsOn: Build
   condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
   jobs:
+  - deployment: Backend
+    displayName: 'Desplegar API en App Service'
+    environment: preproduccion
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: backend
+          - task: AzureWebApp@1
+            displayName: 'Desplegar backend.zip en $(apiPreprod)'
+            inputs:
+              azureSubscription: ${{ variables.azureServiceConnection }}
+              appType: webAppLinux
+              appName: $(apiPreprod)
+              package: '$(Pipeline.Workspace)/backend/backend.zip'
+              runtimeStack: 'NODE|22-lts'
+              startUpCommand: 'node dist/main'
+          - script: |
+              for i in {1..12}; do
+                codigo=$(curl -s -o /dev/null -w "%{http_code}" "$(urlApiPreprod)/")
+                echo "Intento $i: HTTP $codigo"
+                [ "$codigo" = "200" ] && exit 0
+                sleep 10
+              done
+              echo "##vso[task.logissue type=error]La API de preproducción no respondió 200"; exit 1
+            displayName: 'Prueba de humo (GET /)'
+
   - deployment: Frontend
     displayName: 'Desplegar CRM web en Azure Storage'
     environment: preproduccion
