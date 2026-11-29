@@ -52,12 +52,24 @@ Política de uso:
 - **Disponibilidad:** % de pruebas de disponibilidad exitosas y tiempo de inactividad acumulado.
 
 ## Evaluación (la llena QA con datos reales)
+Datos medidos el 28/11/2026 (Application Insights `appi-gymhub`, run `#20261129.4` del pipeline y environment `pruebas`).
+
 | SLI | SLO | Resultado medido | ¿Cumple? |
 |---|---|---|---|
-| Disponibilidad preprod | ≥ 99.0 % | ___ % | ___ |
-| Latencia p95 (k6) | ≤ 1500 ms | ___ ms | ___ |
-| Tasa de errores | ≤ 1 % | ___ % | ___ |
-| Éxito de despliegues | ≥ 90 % | ___ % | ___ |
+| Disponibilidad pruebas (desde el despliegue de la API) | ≥ 95 % | 100 % (133 de 133 pruebas exitosas) | Sí |
+| Disponibilidad CRM web pruebas | ≥ 95 % | 100 % (289 de 289) | Sí |
+| Disponibilidad preprod | ≥ 99.0 % | Pendiente: se despliega con el release `dev → main` (0 % antes de desplegar) | Pendiente |
+| Latencia p95 (k6, 10 usuarios virtuales) | ≤ 1500 ms | 27 010 ms (mediana 177 ms, máximo 44 s) | No |
+| Latencia p95 del servidor (requests, 7 días) | ≤ 1500 ms | 4 320 ms (p50 8 ms) | No |
+| Tasa de errores bajo carga (k6 `http_req_failed`) | ≤ 1 % | 80.71 % (113 de 140) | No |
+| Tasa de errores 5xx del servidor (requests, 7 días) | ≤ 1 % | 0 % (0 de 209) | Sí |
+| Éxito de despliegues (environment `pruebas`) | ≥ 90 % | 100 % (4 de 4) | Sí |
+
+**Interpretación**
+- Se cumplen la disponibilidad de pruebas (100 %), la tasa de errores 5xx del servidor (0 %) y el éxito de despliegues (100 %); la disponibilidad de preproducción se evaluará cuando corra el release.
+- No se cumple la latencia: k6 corrió justo después del despliegue, con la app del plan F1 arrancando en frío (primera petición de 42 s), y el login tarda unos 3 s por la CPU limitada; por eso el p95 del servidor es de 4.3 s.
+- Los 113 fallos de k6 no aparecen como 5xx en la app: ocurrieron en la plataforma mientras la app arrancaba, así que el problema es de capacidad y arranque, no de código.
+- Lo atienden las acciones del plan de mejora "Arranque en frío del plan F1" (B1 con *Always On*) y "Azure SQL serverless se pausa"; además, calentar la app antes de la etapa Rendimiento.
 
 ## Plan de mejora
 | Hallazgo | Impacto en SLI | Acción | Responsable |
